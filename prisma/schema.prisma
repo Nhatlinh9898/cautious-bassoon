@@ -1,0 +1,514 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Enums
+enum UserRole {
+  ADMIN
+  TEACHER
+  STUDENT
+  PARENT
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum StudentStatus {
+  ACTIVE
+  INACTIVE
+  GRADUATED
+  TRANSFERRED
+}
+
+enum MaterialType {
+  VIDEO
+  DOCUMENT
+  ASSIGNMENT
+  QUIZ
+  LINK
+}
+
+enum AssignmentStatus {
+  PENDING
+  SUBMITTED
+  GRADED
+  RETURNED
+}
+
+enum ExamType {
+  QUIZ
+  MIDTERM
+  FINAL
+  ASSIGNMENT
+}
+
+enum ExamStatus {
+  UPCOMING
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+enum GradeType {
+  ASSIGNMENT
+  QUIZ
+  MIDTERM
+  FINAL
+  PARTICIPATION
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+enum InvoiceStatus {
+  UNPAID
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum MessageType {
+  TEXT
+  FILE
+  IMAGE
+  VOICE
+}
+
+enum NotificationType {
+  INFO
+  WARNING
+  ERROR
+  SUCCESS
+}
+
+// Core Tables
+model School {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(255)
+  code        String   @unique @db.VarChar(50)
+  address     String?  @db.Text
+  phone       String?  @db.VarChar(20)
+  email       String?  @db.VarChar(255)
+  logoUrl     String?  @map("logo_url") @db.VarChar(500)
+  settings    Json?    // School-specific settings
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  users      User[]
+  classes    Class[]
+  subjects   Subject[]
+  students   Student[]
+  teachers   User[]   @relation("TeacherSchool")
+  invoices   Invoice[]
+  exams      Exam[]
+  lmsMaterials LMSMaterial[]
+
+  @@map("schools")
+}
+
+model User {
+  id          Int       @id @default(autoincrement())
+  email       String    @unique @db.VarChar(255)
+  password    String    @db.VarChar(255)
+  fullName    String    @map("full_name") @db.VarChar(255)
+  role        UserRole
+  avatarUrl   String?   @map("avatar_url") @db.VarChar(500)
+  phone       String?   @db.VarChar(20)
+  address     String?   @db.Text
+  dateOfBirth DateTime? @map("date_of_birth") @db.Date
+  gender      Gender?
+  schoolId    Int       @map("school_id")
+  isActive    Boolean   @default(true) @map("is_active")
+  lastLoginAt DateTime? @map("last_login_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  school              School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  classes             Class[] @relation("HomeroomTeacher")
+  schedules           Schedule[]
+  lmsMaterials        LMSMaterial[] @relation("PostedBy")
+  assignments         Assignment[] @relation("AssignmentCreator")
+  grades              Grade[] @relation("GradeCreator")
+  attendanceSessions  AttendanceSession[]
+  messagesSent        Message[] @relation("Sender")
+  messagesReceived    Message[] @relation("Receiver")
+  notifications       Notification[]
+  aiAnalyses          AIAnalysis[]
+  invoices            Invoice[] @relation("CreatedBy")
+  parentStudents      Student[] @relation("ParentStudent")
+  assignmentGraders   Assignment[] @relation("AssignmentGrader")
+  gradeGraders        Grade[] @relation("GradeGrader")
+  subjects            Subject[] @relation("SubjectTeacher")
+  subjectTeachers     Subject[] @relation("TeacherSchool")
+  exams               Exam[] @relation("ExamCreator")
+  attendanceRecords   AttendanceRecord[] @relation("AttendanceRecorder")
+  aiRecommendations   AIRecommendation[]
+  schoolTeachers      School[] @relation("TeacherSchool")
+
+  @@map("users")
+}
+
+model Class {
+  id               Int    @id @default(autoincrement())
+  schoolId         Int    @map("school_id")
+  code             String @db.VarChar(50)
+  name             String @db.VarChar(255)
+  gradeLevel       Int    @map("grade_level")
+  academicYear     String @map("academic_year") @db.VarChar(20)
+  homeroomTeacherId Int?  @map("homeroom_teacher_id")
+  room             String? @db.VarChar(50)
+  maxStudents      Int    @default(50) @map("max_students")
+  currentStudents  Int    @default(0) @map("current_students")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  school          School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  homeroomTeacher User?  @relation("HomeroomTeacher", fields: [homeroomTeacherId], references: [id])
+  students        Student[]
+  schedules       Schedule[]
+  attendanceSessions AttendanceSession[]
+
+  @@unique([schoolId, code])
+  @@map("classes")
+}
+
+model Student {
+  id            Int          @id @default(autoincrement())
+  schoolId      Int          @map("school_id")
+  classId       Int?         @map("class_id")
+  code          String       @unique @db.VarChar(50)
+  fullName      String       @map("full_name") @db.VarChar(255)
+  dateOfBirth   DateTime     @map("date_of_birth") @db.Date
+  gender        Gender
+  status        StudentStatus @default(ACTIVE)
+  email         String?      @db.VarChar(255)
+  phone         String?      @db.VarChar(20)
+  address       String?      @db.Text
+  parentId      Int?         @map("parent_id")
+  avatarUrl     String?      @map("avatar_url") @db.VarChar(500)
+  emergencyContact Json?     @map("emergency_contact")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  // Relations
+  school              School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  class               Class? @relation(fields: [classId], references: [id], onDelete: SetNull)
+  parent              User?  @relation("ParentStudent", fields: [parentId], references: [id])
+  schedules           Schedule[] @relation("StudentSchedules")
+  assignments         Assignment[]
+  grades              Grade[]
+  attendanceRecords   AttendanceRecord[]
+  invoices            Invoice[]
+  studentSchedules    Schedule[] @relation("StudentSchedule")
+
+  @@unique([schoolId, code])
+  @@map("students")
+}
+
+model Subject {
+  id          Int    @id @default(autoincrement())
+  schoolId    Int    @map("school_id")
+  code        String @db.VarChar(50)
+  name        String @db.VarChar(255)
+  description String? @db.Text
+  credits     Int    @default(1)
+  color       String? @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  school    School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  schedules Schedule[]
+  lmsMaterials LMSMaterial[]
+  exams     Exam[]
+  grades    Grade[]
+  teachers  User[] @relation("TeacherSchool")
+  subjectTeachers User[] @relation("SubjectTeacher")
+
+  @@unique([schoolId, code])
+  @@map("subjects")
+}
+
+model Schedule {
+  id          Int    @id @default(autoincrement())
+  classId     Int    @map("class_id")
+  subjectId   Int    @map("subject_id")
+  teacherId   Int    @map("teacher_id")
+  dayOfWeek   Int    @map("day_of_week") // 1-7 (Monday-Sunday)
+  period      Int    // 1-8 (periods per day)
+  room        String? @db.VarChar(50)
+  semester    String @db.VarChar(20)
+  academicYear String @map("academic_year") @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  class   Class @relation(fields: [classId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  teacher User   @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  students Student[] @relation("StudentSchedule")
+  studentSchedules Student[] @relation("StudentSchedules")
+
+  @@unique([classId, dayOfWeek, period])
+  @@map("schedules")
+}
+
+// LMS Tables
+model LMSMaterial {
+  id          Int          @id @default(autoincrement())
+  schoolId    Int          @map("school_id")
+  subjectId   Int          @map("subject_id")
+  title       String       @db.VarChar(255)
+  description String?      @db.Text
+  type        MaterialType
+  fileUrl     String?      @map("file_url") @db.VarChar(500)
+  thumbnailUrl String?     @map("thumbnail_url") @db.VarChar(500)
+  postedBy    Int          @map("posted_by")
+  deadline    DateTime?    @db.Date
+  isPublished Boolean      @default(false) @map("is_published")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  // Relations
+  school    School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  subject   Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  postedByUser User @relation("PostedBy", fields: [postedBy], references: [id])
+  assignments Assignment[]
+
+  @@map("lms_materials")
+}
+
+model Assignment {
+  id           Int             @id @default(autoincrement())
+  materialId   Int             @map("material_id")
+  studentId    Int             @map("student_id")
+  submissionUrl String?        @map("submission_url") @db.VarChar(500)
+  score        Decimal?        @db.Decimal(5, 2)
+  maxScore     Decimal         @default(100.0) @map("max_score") @db.Decimal(5, 2)
+  feedback     String?         @db.Text
+  status       AssignmentStatus @default(PENDING)
+  submittedAt  DateTime?       @map("submitted_at")
+  gradedAt     DateTime?       @map("graded_at")
+  gradedBy     Int?            @map("graded_by")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+
+  // Relations
+  material LMSMaterial @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  student  Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  grader   User?   @relation("AssignmentGrader", fields: [gradedBy], references: [id])
+  grades   Grade[]
+  createdBy User[] @relation("AssignmentCreator")
+
+  @@unique([materialId, studentId])
+  @@map("assignments")
+}
+
+// Assessment Tables
+model Exam {
+  id           Int       @id @default(autoincrement())
+  schoolId     Int       @map("school_id")
+  subjectId    Int       @map("subject_id")
+  title        String    @db.VarChar(255)
+  description  String?   @db.Text
+  type         ExamType
+  duration     Int       // minutes
+  totalQuestions Int     @default(0) @map("total_questions")
+  maxScore     Decimal   @default(100.0) @map("max_score") @db.Decimal(5, 2)
+  scheduledAt  DateTime? @map("scheduled_at")
+  status       ExamStatus @default(UPCOMING)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  school   School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  subject  Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  grades   Grade[]
+  createdBy User[] @relation("ExamCreator")
+
+  @@map("exams")
+}
+
+model Grade {
+  id          Int       @id @default(autoincrement())
+  studentId   Int       @map("student_id")
+  subjectId   Int       @map("subject_id")
+  examId      Int?      @map("exam_id")
+  assignmentId Int?     @map("assignment_id")
+  score       Decimal   @db.Decimal(5, 2)
+  maxScore    Decimal   @db.Decimal(5, 2)
+  gradeType   GradeType
+  semester    String    @db.VarChar(20)
+  academicYear String    @map("academic_year") @db.VarChar(20)
+  gradedBy    Int       @map("graded_by")
+  gradedAt    DateTime  @map("graded_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  student    Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject    Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  exam       Exam?   @relation(fields: [examId], references: [id], onDelete: SetNull)
+  assignment Assignment? @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  grader     User    @relation("GradeGrader", fields: [gradedBy], references: [id])
+  createdBy  User[]  @relation("GradeCreator")
+
+  @@map("grades")
+}
+
+// Attendance Tables
+model AttendanceSession {
+  id        Int      @id @default(autoincrement())
+  classId   Int      @map("class_id")
+  date      DateTime @db.Date
+  period    Int?     // Optional for full-day attendance
+  teacherId Int      @map("teacher_id")
+  notes     String?  @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  class   Class @relation(fields: [classId], references: [id], onDelete: Cascade)
+  teacher User   @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  records AttendanceRecord[]
+
+  @@unique([classId, date, period])
+  @@map("attendance_sessions")
+}
+
+model AttendanceRecord {
+  id        Int              @id @default(autoincrement())
+  sessionId Int              @map("session_id")
+  studentId Int              @map("student_id")
+  status    AttendanceStatus
+  notes     String?          @db.Text
+  recordedBy Int             @map("recorded_by")
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
+
+  // Relations
+  session AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  recorder User @relation("AttendanceRecorder", fields: [recordedBy], references: [id])
+
+  @@unique([sessionId, studentId])
+  @@map("attendance_records")
+}
+
+// Finance Tables
+model Invoice {
+  id          Int          @id @default(autoincrement())
+  schoolId    Int          @map("school_id")
+  studentId   Int          @map("student_id")
+  title       String       @db.VarChar(255)
+  description String?      @db.Text
+  amount      Decimal      @db.Decimal(10, 2)
+  dueDate     DateTime     @map("due_date") @db.Date
+  status      InvoiceStatus @default(UNPAID)
+  paymentMethod String?    @map("payment_method") @db.VarChar(50)
+  transactionId String?    @map("transaction_id") @db.VarChar(100)
+  paidAt      DateTime?    @map("paid_at")
+  createdBy   Int          @map("created_by")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  // Relations
+  school   School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student  Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  creator  User   @relation("CreatedBy", fields: [createdBy], references: [id])
+
+  @@map("invoices")
+}
+
+// Communication Tables
+model Message {
+  id             Int         @id @default(autoincrement())
+  senderId       Int         @map("sender_id")
+  receiverId     Int         @map("receiver_id")
+  subject        String?     @db.VarChar(255)
+  content        String      @db.Text
+  type           MessageType @default(TEXT)
+  attachmentUrl  String?     @map("attachment_url") @db.VarChar(500)
+  isRead         Boolean     @default(false) @map("is_read")
+  parentMessageId Int?       @map("parent_message_id")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+
+  // Relations
+  sender    User     @relation("Sender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver  User     @relation("Receiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  parent    Message? @relation("MessageReplies", fields: [parentMessageId], references: [id])
+  replies   Message[] @relation("MessageReplies")
+
+  @@map("messages")
+}
+
+model Notification {
+  id        Int             @id @default(autoincrement())
+  userId    Int             @map("user_id")
+  title     String          @db.VarChar(255)
+  message   String          @db.Text
+  type      NotificationType
+  data      Json?           // Additional notification data
+  isRead    Boolean         @default(false) @map("is_read")
+  createdAt DateTime        @default(now()) @map("created_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+// AI Tables
+model AIAnalysis {
+  id              Int    @id @default(autoincrement())
+  userId          Int    @map("user_id")
+  analysisType    String @map("analysis_type") @db.VarChar(50) // STUDENT_RISK, PERFORMANCE, etc.
+  inputData       Json   @map("input_data")
+  resultData      Json   @map("result_data")
+  confidenceScore Decimal? @map("confidence_score") @db.Decimal(3, 2)
+  modelVersion    String @map("model_version") @db.VarChar(50)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recommendations AIRecommendation[]
+
+  @@map("ai_analyses")
+}
+
+model AIRecommendation {
+  id               Int    @id @default(autoincrement())
+  userId           Int    @map("user_id")
+  analysisId       Int    @map("analysis_id")
+  recommendationType String @map("recommendation_type") @db.VarChar(50)
+  content          String @db.Text
+  priority         Int    @default(1)
+  isImplemented    Boolean @default(false) @map("is_implemented")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  analysis AIAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@map("ai_recommendations")
+}
+
